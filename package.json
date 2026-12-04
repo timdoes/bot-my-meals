@@ -20,7 +20,7 @@
     "test:sql:race": "node --test scripts/sql-tests/race/*.test.mjs"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.17",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "^2.119.0",
     "class-variance-authority": "^0.7.1",
