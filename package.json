@@ -54,6 +54,7 @@
   "overrides": {
     "@node-minify/core": {
       "glob": "10.5.0"
-    }
+    },
+    "terser": "^5.51.3"
   }
 }
