@@ -25,7 +25,7 @@ export function weekIsFinished(week: DatedWeek, today: string): boolean {
 }
 
 /**
- * Cooking is the house's calendar week when that row exists.
+ * Cooking is the house calendar week. An older still-open ballot is not this week.
  * Planning is exactly seven days after cooking, and only when that row is still open.
  * A week further out is ignored — the cap is one cooking week and one planning week.
  */
@@ -37,22 +37,10 @@ export function splitOpenWeeks<T extends DatedWeek>(
   const cookingStart = weekStartOn(today, weekStartsOn);
   const open = weeks.filter((week) => !weekIsFinished(week, today));
   const dated = open.filter((week) => week.startsOn);
-  const undated = open.filter((week) => !week.startsOn);
-
-  const datedBefore = dated
-    .filter((week) => week.startsOn != null && week.startsOn <= cookingStart)
-    .sort((a, b) => (b.startsOn ?? "").localeCompare(a.startsOn ?? ""));
-  const datedAsc = [...dated].sort((a, b) => (a.startsOn ?? "").localeCompare(b.startsOn ?? ""));
-
-  const cooking =
-    dated.find((week) => week.startsOn === cookingStart) ??
-    datedBefore[0] ??
-    undated[0] ??
-    datedAsc[0] ??
-    null;
+  const cooking = dated.find((week) => week.startsOn === cookingStart) ?? null;
 
   if (!cooking?.startsOn) {
-    return { cooking, planning: null };
+    return { cooking: null, planning: null };
   }
 
   const nextStart = addDays(cooking.startsOn, 7);

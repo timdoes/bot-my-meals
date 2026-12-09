@@ -333,15 +333,22 @@ export async function fetchSupabaseSnapshot(
     householdRow.bot_check_interval_hours,
   );
   const today = todayInTimeZone(new Date(), String(householdRow.timezone ?? ""));
-  const openWeeks = splitOpenWeeks(
-    rowsOf(weekRes.data).flatMap((row) => {
-      const status = asWeekStatus(row.status);
-      if (!status || typeof row.starts_on !== "string") return [];
-      return [{ row, startsOn: row.starts_on.slice(0, 10), status }];
-    }),
-    today,
-    Number(householdRow.week_starts_on) || 0,
-  );
+  const weekStartsOn = Number(householdRow.week_starts_on) || 0;
+  let weekRows = rowsOf(weekRes.data);
+  let openWeeks = splitSnapshotWeeks(weekRows, today, weekStartsOn);
+  if (!openWeeks.cooking) {
+    const ensured = await client.rpc("ensure_cooking_week");
+    if (ensured.error) throw new Error(ensured.error.message);
+    const again = await client
+      .from("weeks")
+      .select("*")
+      .eq("household_id", householdId)
+      .order("starts_on", { ascending: false })
+      .limit(8);
+    if (again.error) throw new Error(again.error.message);
+    weekRows = rowsOf(again.data);
+    openWeeks = splitSnapshotWeeks(weekRows, today, weekStartsOn);
+  }
   const cookingRow = openWeeks.cooking?.row;
   if (!cookingRow) throw new Error("This household has no week yet.");
 
@@ -1218,6 +1225,22 @@ function asWeekStatus(value: unknown): "voting" | "locked" | null {
     default:
       return null;
   }
+}
+
+function splitSnapshotWeeks(
+  weekRows: Array<Record<string, unknown>>,
+  today: string,
+  weekStartsOn: number,
+) {
+  return splitOpenWeeks(
+    weekRows.flatMap((row) => {
+      const status = asWeekStatus(row.status);
+      if (!status || typeof row.starts_on !== "string") return [];
+      return [{ row, startsOn: row.starts_on.slice(0, 10), status }];
+    }),
+    today,
+    weekStartsOn,
+  );
 }
 
 function asSteps(value: unknown): string[] {

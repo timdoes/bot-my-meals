@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PostLockWaitingCard } from "@/components/post-lock-waiting";
 import { addDays, formatWeekRange } from "./dates";
+import { todayInTimeZone } from "./meal-history";
 import {
   defaultViewedWeek,
   planningTargetStarts,
@@ -84,6 +87,47 @@ describe("open weeks", () => {
     expect(weekIsFinished({ startsOn: "2026-10-04", status: "locked" }, today)).toBe(false);
   });
 
+  it("does not treat an older still-open ballot as this week", () => {
+    const reportNow = new Date("2026-12-09T04:40:00.000Z");
+    const todayIso = todayInTimeZone(reportNow, "America/Los_Angeles");
+    expect(todayIso).toBe("2026-12-08");
+    expect(weekStartOn(todayIso, 0)).toBe("2026-12-06");
+
+    const split = splitOpenWeeks(
+      [week("2026-11-16", "voting"), week("2026-11-23", "locked")],
+      todayIso,
+      0,
+    );
+    expect(split.cooking).toBeNull();
+    expect(split.planning).toBeNull();
+  });
+
+  it("keeps the calendar week at a month and year boundary", () => {
+    expect(weekStartOn("2026-12-01", 0)).toBe("2026-11-29");
+    expect(
+      splitOpenWeeks([week("2026-11-22", "voting")], "2026-12-01", 0).cooking,
+    ).toBeNull();
+    expect(splitOpenWeeks([week("2026-11-29", "voting")], "2026-12-01", 0).cooking?.startsOn).toBe(
+      "2026-11-29",
+    );
+
+    expect(weekStartOn("2027-01-01", 0)).toBe("2026-12-27");
+    expect(
+      splitOpenWeeks([week("2026-12-20", "voting")], "2027-01-01", 0).cooking,
+    ).toBeNull();
+    expect(splitOpenWeeks([week("2026-12-27", "voting")], "2027-01-01", 0).cooking?.startsOn).toBe(
+      "2026-12-27",
+    );
+  });
+
+  it("uses house time, not UTC, on a Saturday evening week boundary", () => {
+    const saturdayEveningPt = new Date("2026-12-06T03:40:00.000Z");
+    expect(todayInTimeZone(saturdayEveningPt, "America/Los_Angeles")).toBe("2026-12-05");
+    expect(todayInTimeZone(saturdayEveningPt, "UTC")).toBe("2026-12-06");
+    expect(weekStartOn("2026-12-05", 0)).toBe("2026-11-29");
+    expect(weekStartOn("2026-12-06", 0)).toBe("2026-12-06");
+  });
+
   it("aims a saved request at the planning week, or the next start when that row is missing", () => {
     expect(
       planningTargetStarts({
@@ -144,5 +188,26 @@ describe("defaultViewedWeek", () => {
     const votes = [{ id: "v1", householdId: "h", mealId: "m-2026-10-10", membershipId: "a", choice: "remove", note: "", updatedAt: "2026-10-05T00:00:00Z" }];
     expect(pick(full, "2026-10-10", true, [])).toBe("cooking");
     expect(pick(full, "2026-10-10", true, votes)).toBe("planning");
+  });
+});
+
+describe("calendar cooking week wiring", () => {
+  const root = path.resolve(import.meta.dirname, "../..");
+
+  it("loads the calendar week on snapshot and never falls back to an older ballot", () => {
+    const openWeeks = readFileSync(path.join(root, "src/lib/open-weeks.ts"), "utf8");
+    const repo = readFileSync(path.join(root, "src/lib/supabase/repo.ts"), "utf8");
+    const migration = readFileSync(
+      path.join(root, "supabase/migrations/20261209050000_calendar_cooking_week.sql"),
+      "utf8",
+    );
+    expect(openWeeks).not.toContain("datedBefore");
+    expect(openWeeks).toContain("week.startsOn === cookingStart");
+    expect(repo).toContain("ensure_cooking_week");
+    expect(migration).toContain("function private.open_cooking_week");
+    expect(migration).toContain("function private.ensure_cooking_week");
+    expect(migration).toContain("function public.ensure_cooking_week");
+    expect(migration).toContain("private.ensure_cooking_week(hid)");
+    expect(migration).not.toContain("order by starts_on desc");
   });
 });
