@@ -16,6 +16,8 @@ import {
   syncHouseSetupEightStepGate,
 } from "./missing-schema";
 import type { Session } from "@/lib/types";
+import { todayInTimeZone } from "@/lib/meal-history";
+import { weekStartOn } from "@/lib/open-weeks";
 import { resetRpcMissingForTests } from "./missing-schema";
 
 const user = {
@@ -199,7 +201,7 @@ const householdRow = {
 const weekRow = {
   id: "week-1",
   household_id: "hid",
-  starts_on: "2026-10-11",
+  starts_on: weekStartOn(todayInTimeZone(new Date(), "America/Los_Angeles"), 0),
   status: "voting",
   locked_at: null,
   editable_from: null,
@@ -388,6 +390,58 @@ describe("fetchSupabaseSnapshot food-rules live-safety", () => {
     await fetchSupabaseSnapshot(present.client, snapshotSession);
     expect(isFoodRulesSchemaReady()).toBe(true);
     expect(isHouseSetupEightStepLive()).toBe(true);
+  });
+
+  it("creates the calendar week when the last ballot is from an older week", async () => {
+    const calendarStart = weekStartOn(todayInTimeZone(new Date(), "America/Los_Angeles"), 0);
+    const oldWeek = { ...weekRow, id: "week-old", starts_on: "2026-11-16" };
+    const calendarWeek = { ...weekRow, id: "week-now", starts_on: calendarStart };
+    let weekReads = 0;
+    const rpcCalls: string[] = [];
+    const client = {
+      from: (table: string) => {
+        if ((FOOD_RULES_SNAPSHOT_TABLES as readonly string[]).includes(table)) {
+          return thenable({ data: [], error: null });
+        }
+        switch (table) {
+          case "households":
+            return thenable({ data: householdRow, error: null });
+          case "weeks":
+            weekReads += 1;
+            return thenable({
+              data: weekReads === 1 ? [oldWeek] : [oldWeek, calendarWeek],
+              error: null,
+            });
+          case "memberships":
+            return thenable({
+              data: [
+                {
+                  id: "mem-1",
+                  household_id: "hid",
+                  user_id: "user-1",
+                  role: "owner",
+                  display_name: "Alex",
+                  email: "alex@example.com",
+                },
+              ],
+              error: null,
+            });
+          default:
+            return thenable({ data: [], error: null });
+        }
+      },
+      rpc: async (fn: string) => {
+        rpcCalls.push(fn);
+        if (fn === "ensure_cooking_week") return { data: calendarWeek.id, error: null };
+        if (fn === SETUP_EIGHT_STEP_READY_RPC) return { data: false, error: null };
+        return { data: [], error: null };
+      },
+    };
+    const snapshot = await fetchSupabaseSnapshot(client as unknown as SupabaseClient, snapshotSession);
+    expect(snapshot?.week.id).toBe("week-now");
+    expect(snapshot?.week.startsOn).toBe(calendarStart);
+    expect(rpcCalls).toContain("ensure_cooking_week");
+    expect(weekReads).toBe(2);
   });
 });
 

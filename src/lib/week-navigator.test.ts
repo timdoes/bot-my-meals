@@ -73,6 +73,23 @@ describe("week navigator continuum", () => {
     expect(navigatorHref({ kind: "planning" })).toBe("/week?week=next");
   });
 
+  it("lands on the calendar cooking week from an older ballot", () => {
+    const current = "2026-12-06";
+    const stops = navigatorStops({
+      historyStartsOn: ["2026-11-16"],
+      cookingStartsOn: current,
+      planningStartsOn: null,
+    });
+    expect(stops.map((stop) => stop.kind)).toEqual(["past", "cooking"]);
+    expect(stops[1]?.startsOn).toBe(current);
+    expect(resolveNavigatorIndex(stops, { kind: "cooking" })).toBe(1);
+    expect(navigatorHref({ kind: "cooking" })).toBe("/week");
+    const fromPast = stepNavigator(stops, 0, 1);
+    expect(fromPast.moved).toBe(true);
+    expect(fromPast.stop.kind).toBe("cooking");
+    expect(fromPast.stop.startsOn).toBe(current);
+  });
+
   it("labels a finished week with the date range and a muted Past eyebrow", () => {
     const stop = { kind: "past" as const, startsOn: "2026-09-13" };
     expect(navigatorTitle(stop)).toBe("Sep 13 – Sep 19");

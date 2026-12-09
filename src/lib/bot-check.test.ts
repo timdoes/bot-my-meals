@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { WaitingBotCheck } from "@/components/bot-check-frequency";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { grokBotPastePrompt } from "./house-setup";
+import { todayInTimeZone } from "./meal-history";
+import { weekStartOn } from "./open-weeks";
 import { supabaseBotCheckStatus } from "./supabase/repo";
 import type { BallotRequestStatus, BotCheckIntervalHours } from "./types";
 import {
@@ -563,7 +565,7 @@ function statusClient(input: {
   user?: { id: string } | null;
   membership?: { household_id: string } | null;
   household?: Record<string, unknown> | null;
-  week?: { id: string; status?: string } | null;
+  week?: { id: string; status?: string; starts_on?: string } | null;
   ballot?: Record<string, unknown> | null;
   meals?: Array<Record<string, unknown>>;
   recipes?: Array<Record<string, unknown>>;
@@ -612,7 +614,11 @@ function statusClient(input: {
           (columns) => input.selects.push(`households:${columns}`),
         );
       }
-      if (table === "weeks") return query({ data: input.week === undefined ? { id: "week-1" } : input.week, error: null });
+      if (table === "weeks") {
+        const calendarStart = weekStartOn(todayInTimeZone(new Date(), "America/Los_Angeles"), 0);
+        const fallbackWeek = { id: "week-1", starts_on: calendarStart, status: "voting" };
+        return query({ data: input.week === undefined ? fallbackWeek : input.week, error: null });
+      }
       if (table === "ballot_requests") return query({ data: input.ballot ?? null, error: null });
       if (table === "meals") return query({ data: input.meals ?? [], error: null });
       if (table === "votes") return query({ data: [], error: null });
@@ -700,7 +706,8 @@ describe("supabaseBotCheckStatus", () => {
       servings: 4,
       night_date: "2026-12-31",
     };
-    const lockedWeek = { id: "week-1", status: "locked" };
+    const calendarStart = weekStartOn(todayInTimeZone(new Date(), "America/Los_Angeles"), 0);
+    const lockedWeek = { id: "week-1", starts_on: calendarStart, status: "locked" };
 
     const missingSelects: string[] = [];
     const missing = await supabaseBotCheckStatus(
@@ -742,7 +749,7 @@ describe("supabaseBotCheckStatus", () => {
     const voting = await supabaseBotCheckStatus(
       statusClient({
         selects: votingSelects,
-        week: { id: "week-1", status: "voting" },
+        week: { id: "week-1", starts_on: calendarStart, status: "voting" },
         meals: [dinner],
       }),
     );
