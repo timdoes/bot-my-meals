@@ -352,6 +352,10 @@ describe("Install docs — email + password + Wake on app event", () => {
     expect(readme).toMatch(/setup is incomplete/);
     expect(readme).not.toMatch(/Ask your Grok Bot \(optional\)/);
     expect(readme).not.toMatch(/does \*\*not\*\* require creating a Grok Bot/);
+    expect(readme).not.toMatch(/grok\.com\/refer/);
+    expect(readme).not.toMatch(/referral link/);
+    expect(readme).not.toMatch(/2-week free trial/);
+    expect(readme).toMatch(/\[https:\/\/grok\.com\]\(https:\/\/grok\.com\)/);
     expect(readme).not.toMatch(/grandma/i);
 
     expect(routines).toMatch(/Wake on app event/);
